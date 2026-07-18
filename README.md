@@ -1,25 +1,50 @@
 # Online Store API
 
-A RESTful API built with Laravel 12 for an Online Store that supports Flash Sale transactions while preventing inventory overselling using database transactions and pessimistic locking (`lockForUpdate`).
+A RESTful API built with **Laravel 12** for an Online Store that supports **Flash Sale** transactions while preventing **inventory overselling** using **Database Transactions** and **Pessimistic Locking (`lockForUpdate`)**.
 
 ---
 
-## Features
+# Technical Assessment Requirements
+
+| Requirement | Status | Implementation |
+|------------|--------|----------------|
+| PHP Solution | ✅ | Laravel 12 |
+| Public Git Repository | ✅ | GitHub Repository |
+| JSON REST API | ✅ | RESTful API |
+| Product CRUD | ✅ | `/api/products` |
+| Order API | ✅ | `/api/orders` |
+| Order contains minimum one item | ✅ | Form Request Validation |
+| Prevent negative inventory | ✅ | Transaction + lockForUpdate() |
+| Flash Sale race condition handling | ✅ | Pessimistic Locking |
+| Functional Test | ✅ | PHPUnit |
+| Race Condition Test | ✅ | PHPUnit + k6 Load Test |
+| Clean Code | ✅ | Service Layer |
+| Validation | ✅ | Form Request |
+| API Resource | ✅ | Laravel Resource |
+| Coding Standard | ✅ | Laravel Pint |
+| Postman Collection | ✅ | Included |
+
+---
+
+# Features
 
 - Product CRUD
-- Order Creation
+- Order Management
 - Multi Order Items
 - Flash Sale Ready
 - Inventory Management
+- Prevent Overselling
 - Race Condition Protection
-- JSON REST API
+- RESTful JSON API
 - Validation
-- Feature Tests
-- Postman Collection Included
+- Exception Handling
+- Feature Testing
+- Postman Collection
+- k6 Load Testing
 
 ---
 
-## Tech Stack
+# Tech Stack
 
 - PHP 8.3+
 - Laravel 12
@@ -27,28 +52,56 @@ A RESTful API built with Laravel 12 for an Online Store that supports Flash Sale
 - Eloquent ORM
 - PHPUnit
 - Laravel Pint
+- k6 (Load Testing)
 
 ---
 
-## Architecture
+# Architecture
 
 ```
-Controller
-      │
-      ▼
-Form Request
-      │
-      ▼
-Service
-      │
-      ▼
-Database Transaction
-      │
-      ▼
-Eloquent Model
+                HTTP Request
+                     │
+                     ▼
+              API Controller
+                     │
+                     ▼
+             Form Request Validation
+                     │
+                     ▼
+               Service Layer
+                     │
+                     ▼
+          Database Transaction
+                     │
+                     ▼
+             Eloquent Models
+                     │
+                     ▼
+              API Resources
+                     │
+                     ▼
+               JSON Response
 ```
 
-Business logic is separated from controllers to improve maintainability and testability.
+Business logic is intentionally separated from controllers to improve:
+
+- Maintainability
+- Readability
+- Testability
+- Reusability
+
+---
+
+# Business Rules
+
+The application follows these business requirements:
+
+1. Every Order must contain at least one Order Item.
+2. Products must be active before they can be purchased.
+3. Inventory can never become negative.
+4. Inventory is reduced only after a successful transaction.
+5. Every Order is created atomically.
+6. Flash Sale requests are synchronized using pessimistic locking.
 
 ---
 
@@ -65,6 +118,8 @@ Business logic is separated from controllers to improve maintainability and test
 | price | decimal |
 | inventory | integer |
 | is_active | boolean |
+| created_at | timestamp |
+| updated_at | timestamp |
 
 ---
 
@@ -75,6 +130,8 @@ Business logic is separated from controllers to improve maintainability and test
 | id | bigint |
 | total_amount | decimal |
 | status | enum |
+| created_at | timestamp |
+| updated_at | timestamp |
 
 ---
 
@@ -88,23 +145,26 @@ Business logic is separated from controllers to improve maintainability and test
 | quantity | integer |
 | price | decimal |
 | subtotal | decimal |
+| created_at | timestamp |
+| updated_at | timestamp |
 
 ---
 
-# Entity Relationship
+# Entity Relationship Diagram
 
 ```
-Product
-
-   ▲
-   │
-
-OrderItem
-
-   ▲
-   │
-
-Order
+Products
+    │
+    │ 1
+    │
+    │
+    ▼
+Order Items
+    ▲
+    │
+    │ N
+    │
+Orders
 ```
 
 ---
@@ -141,7 +201,7 @@ Generate application key
 php artisan key:generate
 ```
 
-Configure database inside `.env`
+Configure database
 
 ```env
 DB_CONNECTION=mysql
@@ -152,7 +212,7 @@ DB_USERNAME=root
 DB_PASSWORD=
 ```
 
-Run migration
+Run migrations
 
 ```bash
 php artisan migrate
@@ -160,7 +220,7 @@ php artisan migrate
 
 (Optional)
 
-Run Seeder
+Seed sample data
 
 ```bash
 php artisan db:seed
@@ -172,7 +232,7 @@ Run application
 php artisan serve
 ```
 
-Application URL
+Default URL
 
 ```
 http://127.0.0.1:8000
@@ -208,10 +268,8 @@ http://127.0.0.1:8000
 
 ## Create Product
 
-POST
-
 ```http
-/api/products
+POST /api/products
 ```
 
 ```json
@@ -229,10 +287,8 @@ POST
 
 ## Create Order
 
-POST
-
 ```http
-/api/orders
+POST /api/orders
 ```
 
 ```json
@@ -248,28 +304,21 @@ POST
 
 ---
 
-# Response Format
+# Standard Response Format
 
-Success
+## Success
 
 ```json
 {
     "success": true,
-    "message": "Success",
+    "message": "Order created successfully.",
     "data": {}
 }
 ```
 
-Error
+---
 
-```json
-{
-    "success": false,
-    "message": "Insufficient inventory."
-}
-```
-
-Validation
+## Validation Error
 
 ```json
 {
@@ -281,55 +330,129 @@ Validation
 
 ---
 
+## Business Error
+
+```json
+{
+    "success": false,
+    "message": "Insufficient inventory."
+}
+```
+
+---
+
+# HTTP Status Codes
+
+| Code | Description |
+|------|-------------|
+|200|OK|
+|201|Created|
+|404|Not Found|
+|409|Conflict (Insufficient Inventory)|
+|422|Validation Error|
+|500|Internal Server Error|
+
+---
+
+# Exception Handling
+
+The application uses custom exceptions for business rules.
+
+- ProductNotFoundException
+- ProductInactiveException
+- InsufficientInventoryException
+
+All exceptions return standardized JSON responses using `ApiResponse`.
+
+---
+
+# Validation Rules
+
+## Product
+
+- sku : required
+- name : required
+- price : numeric|min:1
+- inventory : integer|min:0
+
+## Order
+
+- items : required|min:1
+- product_id : exists:products,id
+- quantity : integer|min:1
+
+---
+
 # Flash Sale Protection
 
-The application prevents overselling by using:
+To prevent overselling during Flash Sale, every order is processed inside a database transaction using row-level locking.
+
+Technologies used:
 
 - Database Transaction
-- Pessimistic Locking (`lockForUpdate()`)
+- Pessimistic Lock (`lockForUpdate()`)
+- Rollback on Failure
 
-Example flow:
+Without locking:
 
 ```
-Inventory = 5
+Inventory = 1
+
+Request A
+Request B
 
 ↓
 
-100 Requests
+Both read inventory = 1
 
 ↓
 
-Request 1
+Both update
+
+↓
+
+Inventory = -1
+```
+
+Current implementation:
+
+```
+Inventory = 1
+
+↓
+
+Request A
+
+↓
+
 LOCK
 
 ↓
 
-Inventory =4
+Inventory = 0
 
 ↓
 
-Commit
+COMMIT
 
 ↓
 
-Request 2
+Request B waits
 
 ↓
 
-Inventory =3
-
-...
+Inventory = 0
 
 ↓
 
-Inventory =0
-
-↓
-
-Remaining requests receive 409 Conflict
+409 Conflict
 ```
 
-Inventory will never become negative.
+Result:
+
+- Inventory never becomes negative.
+- Overselling is prevented.
+- Transactions remain consistent.
 
 ---
 
@@ -341,25 +464,61 @@ Run all tests
 php artisan test
 ```
 
-Run race condition test
+Run race condition feature test
 
 ```bash
 php artisan test --filter=FlashSaleRaceConditionTest
 ```
 
+Example
+
+```
+PASS Tests\Feature\ProductApiTest
+
+PASS Tests\Feature\OrderApiTest
+
+PASS Tests\Feature\FlashSaleRaceConditionTest
+
+Tests: 18 passed
+```
+
 ---
 
-# Postman
+# Load Testing (Flash Sale)
 
-Import
+Run Laravel
+
+```bash
+php artisan serve
+```
+
+Run k6
+
+```bash
+k6 run scripts/flash-sale.js
+```
+
+Configuration
+
+- Virtual Users : 100
+- Iterations : 100
+
+Expected Result
+
+- Successful Orders = Initial Inventory
+- Remaining Requests = HTTP 409 Conflict
+- Final Inventory = 0
+- Inventory Never Negative
+
+---
+
+# Postman Collection
+
+Import the following files:
 
 ```
 postman/
-```
 
-Files
-
-```
 Online Store API.postman_collection.json
 
 Online Store API.postman_environment.json
@@ -367,9 +526,9 @@ Online Store API.postman_environment.json
 
 ---
 
-# Coding Standards
+# Coding Standard
 
-Format code
+Format source code
 
 ```bash
 vendor/bin/pint
@@ -381,59 +540,85 @@ vendor/bin/pint
 
 ```
 app
-
 ├── Exceptions
 ├── Helpers
 ├── Http
-│     ├── Controllers
-│     ├── Requests
-│     └── Resources
-│
+│   ├── Controllers
+│   ├── Requests
+│   └── Resources
 ├── Models
-│
-└── Services
+├── Services
 
 database
+├── factories
+├── migrations
+├── seeders
+
+routes
 
 tests
 
-routes
+scripts
+
+postman
 ```
 
 ---
 
-# Race Condition Strategy
+# Design Decisions
 
-The following techniques are used:
+The project follows several design principles:
 
-- Database Transaction
-- Row Level Lock
-- Inventory Validation
-- Rollback on Failure
+### Service Layer
 
-This guarantees:
+Business logic is separated from controllers.
 
-- No negative inventory
-- No overselling
-- Atomic order creation
+### Form Request
+
+Validation is centralized.
+
+### API Resource
+
+Keeps response structure consistent.
+
+### ApiResponse Helper
+
+Provides standardized JSON responses.
+
+### Database Transaction
+
+Guarantees atomic order creation.
+
+### Pessimistic Locking
+
+Prevents race conditions and inventory overselling during Flash Sale.
 
 ---
 
 # Future Improvements
 
-- Authentication
+- Authentication (Laravel Sanctum)
 - Order Cancellation
 - Inventory History
-- Payment Integration
+- Payment Gateway Integration
 - Queue Processing
 - Redis Distributed Lock
-- Docker Support
+- Docker
 - CI/CD Pipeline
+- OpenAPI / Swagger Documentation
+
+---
+
+# Repository
+
+```
+https://github.com/zistex/online-store-api
+```
 
 ---
 
 # Author
 
-Iwan Sunarya
+**Iwan Sunarya**
 
-Laravel • PHP • Full Stack Developer
+Full Stack Developer | PHP | Laravel | React | Flutter

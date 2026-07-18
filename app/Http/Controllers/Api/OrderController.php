@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Helpers\ApiResponse;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\StoreOrderRequest;
 use App\Http\Resources\OrderResource;
@@ -25,16 +26,10 @@ class OrderController extends Controller
             ->latest()
             ->paginate(10);
 
-        return response()->json([
-            'message' => 'Orders retrieved successfully.',
-            'data' => OrderResource::collection($orders),
-            'meta' => [
-                'current_page' => $orders->currentPage(),
-                'last_page' => $orders->lastPage(),
-                'per_page' => $orders->perPage(),
-                'total' => $orders->total(),
-            ]
-        ]);
+        return ApiResponse::paginated(
+            OrderResource::collection($orders)->resource,
+            'Orders retrieved successfully.'
+        );
     }
 
     /**
@@ -46,12 +41,13 @@ class OrderController extends Controller
             $request->validated()
         );
 
-        return response()->json([
-            'message' => 'Order created successfully.',
-            'data' => new OrderResource(
+        return ApiResponse::success(
+            new OrderResource(
                 $order->load('items.product')
-            )
-        ], 201);
+            ),
+            'Order created successfully.',
+            201
+        );
     }
 
     /**
@@ -61,9 +57,9 @@ class OrderController extends Controller
     {
         $order->load('items.product');
 
-        return response()->json([
-            'message' => 'Order retrieved successfully.',
-            'data' => new OrderResource($order)
-        ]);
+        return ApiResponse::success(
+            new OrderResource($order),
+            'Order retrieved successfully.'
+        );
     }
 }
